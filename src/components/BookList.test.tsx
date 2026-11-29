@@ -189,4 +189,44 @@ describe("BookList", () => {
 
     expect(screen.getByTestId("book-count")).toHaveTextContent("2권 숨김");
   });
+
+  describe("도서관별 접기", () => {
+    const many = (libraryName: string, count: number): Book[] =>
+      Array.from({ length: count }, (_, i) => ({ title: `책 ${i + 1}`, exist: i === 0, libraryName }));
+
+    it("도서관이 여럿이면 가나다순으로 묶고 도서관마다 3권만 보여 준다", async () => {
+      const books = [...many("판교", 5), ...many("동탄", 2)];
+      render(<BookList {...defaultProps} books={books} totalBooks={7} />);
+
+      const groups = screen.getAllByTestId("library-group");
+      expect(groups.map((group) => group.querySelector("h3")?.textContent)).toEqual([
+        "동탄2권 · 대출 가능 1",
+        "판교5권 · 대출 가능 1",
+      ]);
+      expect(screen.getAllByTestId("book-item")).toHaveLength(5);
+
+      const more = screen.getByTestId("library-more");
+      expect(more).toHaveTextContent("2권 더 보기");
+      await userEvent.click(more);
+      expect(screen.getAllByTestId("book-item")).toHaveLength(7);
+      expect(more).toHaveTextContent("접기");
+    });
+
+    it("도서관이 하나면 묶지 않고 모두 보여 준다", () => {
+      render(<BookList {...defaultProps} books={many("판교", 5)} totalBooks={5} />);
+
+      expect(screen.queryByTestId("library-group")).toBeNull();
+      expect(screen.getAllByTestId("book-item")).toHaveLength(5);
+    });
+
+    it("제목 필터를 쓰면 찾은 책을 모두 보여 준다", async () => {
+      const books = [...many("판교", 5), ...many("동탄", 5)];
+      render(<BookList {...defaultProps} books={books} totalBooks={10} />);
+
+      await userEvent.click(screen.getByTestId("title-filter-toggle"));
+      await userEvent.type(screen.getByTestId("title-filter-input"), "책");
+      expect(screen.queryByTestId("library-group")).toBeNull();
+      expect(screen.getAllByTestId("book-item")).toHaveLength(10);
+    });
+  });
 });
