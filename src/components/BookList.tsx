@@ -4,6 +4,26 @@ import { BookItem } from "./BookItem";
 
 const MINUTE_MS = 60 * 1000;
 
+/** 여러 도서관 결과에서 도서관마다 처음 보여 줄 책 수 */
+export const BOOKS_PER_LIBRARY = 3;
+
+interface LibraryGroup {
+  libraryName: string;
+  books: Book[];
+}
+
+/** 도서관별로 묶는다. 순서는 진행 트리와 같은 가나다순, 묶음 안은 받은 순서(제목순) 그대로 */
+const groupByLibrary = (books: Book[]): LibraryGroup[] => {
+  const groups = new Map<string, Book[]>();
+  books.forEach((book) => {
+    const name = book.libraryName ?? "";
+    groups.set(name, [...(groups.get(name) ?? []), book]);
+  });
+  return Array.from(groups, ([libraryName, list]) => ({ libraryName, books: list })).sort((a, b) =>
+    a.libraryName.localeCompare(b.libraryName, "ko"),
+  );
+};
+
 /** 가장 오래전에 확인한 결과가 몇 분 전인지. 1분이 안 되었거나 시각이 없으면 0 */
 const staleMinutes = (books: Book[], now: number): number => {
   const times = books.flatMap((book) => (book.checkedAt ? [Date.parse(book.checkedAt)] : []));
@@ -40,11 +60,14 @@ export const BookList = ({
 }: BookListProps) => {
   const [titleFilter, setTitleFilter] = useState("");
   const [showFilter, setShowFilter] = useState(false);
+  // "더 보기" 로 펼친 도서관. 새 검색이 시작되면 비운다
+  const [expandedLibraries, setExpandedLibraries] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (isLoading) {
       setTitleFilter("");
       setShowFilter(false);
+      setExpandedLibraries(new Set());
     }
   }, [isLoading]);
 
@@ -57,6 +80,17 @@ export const BookList = ({
   const availableCount = filteredBooks.filter((book) => book.exist).length;
   const hiddenCount = totalBooks - books.length;
   const checkedMinutesAgo = isLoading ? 0 : staleMinutes(books, Date.now());
+  // 도서관이 여럿일 때만 묶어 접는다. 제목 필터를 쓰는 중이면 찾은 책을 모두 보여 준다
+  const groups = titleFilter.trim() ? [] : groupByLibrary(filteredBooks);
+  const folded = groups.length > 1;
+
+  const toggleLibrary = (name: string) =>
+    setExpandedLibraries((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
 
   return (
     <div
@@ -235,6 +269,41 @@ export const BookList = ({
         >
           필터와 일치하는 책이 없습니다.
         </div>
+      ) : folded ? (
+        <ul className="divide-y divide-gray-200" data-testid="book-items">
+          {groups.map(({ libraryName, books: libraryBooks }) => {
+            const expanded = expandedLibraries.has(libraryName);
+            const rest = libraryBooks.length - BOOKS_PER_LIBRARY;
+            const shown = expanded ? libraryBooks : libraryBooks.slice(0, BOOKS_PER_LIBRARY);
+            const available = libraryBooks.filter((book) => book.exist).length;
+            return (
+              <li key={libraryName} data-testid="library-group">
+                <h3 className="px-4 py-2 bg-gray-50 text-sm font-medium text-gray-700 flex justify-between gap-2">
+                  <span className="truncate">{libraryName}</span>
+                  <span className="shrink-0 text-gray-500 font-normal">
+                    {libraryBooks.length}권{available > 0 && ` · 대출 가능 ${available}`}
+                  </span>
+                </h3>
+                <ul className="divide-y divide-gray-200">
+                  {shown.map((book, index) => (
+                    <BookItem key={`${book.title}-${index}`} book={book} />
+                  ))}
+                </ul>
+                {rest > 0 && (
+                  <button
+                    type="button"
+                    data-testid="library-more"
+                    onClick={() => toggleLibrary(libraryName)}
+                    aria-expanded={expanded}
+                    className="w-full min-h-11 px-4 text-left text-sm text-blue-600 hover:bg-gray-50"
+                  >
+                    {expanded ? "접기" : `${rest}권 더 보기`}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       ) : (
         <ul className="divide-y divide-gray-200" data-testid="book-items">
           {filteredBooks.map((book, index) => (
