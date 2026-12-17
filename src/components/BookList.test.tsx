@@ -204,6 +204,7 @@ describe("BookList", () => {
         "판교5권 · 대출 가능 1",
       ]);
       expect(screen.getAllByTestId("book-item")).toHaveLength(5);
+      expect(screen.getAllByTestId("book-item")[0]).toHaveTextContent(/^✅책 1$/);
 
       const more = screen.getByTestId("library-more");
       expect(more).toHaveTextContent("2권 더 보기");
@@ -217,6 +218,7 @@ describe("BookList", () => {
 
       expect(screen.queryByTestId("library-group")).toBeNull();
       expect(screen.getAllByTestId("book-item")).toHaveLength(5);
+      expect(screen.getAllByTestId("book-item")[0]).toHaveTextContent("책 1, 판교");
     });
 
     it("제목 필터를 쓰면 찾은 책을 모두 보여 준다", async () => {
