@@ -4,6 +4,8 @@ import type { Book } from "../types";
 interface BookItemProps {
   book: Book;
   highlight?: string;
+  /** 도서관별 묶음 안처럼 도서관 이름이 이미 보일 때 뺀다 */
+  hideLibraryName?: boolean;
 }
 
 function HighlightedText({ text, highlight }: { text: string; highlight?: string }) {
@@ -31,7 +33,7 @@ function HighlightedText({ text, highlight }: { text: string; highlight?: string
   );
 }
 
-export const BookItem = ({ book, highlight }: BookItemProps) => {
+export const BookItem = ({ book, highlight, hideLibraryName = false }: BookItemProps) => {
   const isAvailable = book.exist;
   const icon = isAvailable ? "\u2705" : "\u274C";
   const textClass = isAvailable
@@ -51,7 +53,8 @@ export const BookItem = ({ book, highlight }: BookItemProps) => {
           {icon}
         </span>
         <span className={textClass}>
-          <HighlightedText text={book.title} highlight={highlight} />, {book.libraryName}
+          <HighlightedText text={book.title} highlight={highlight} />
+          {!hideLibraryName && `, ${book.libraryName}`}
           {book.bookUrl && (
             <a
               href={book.bookUrl}

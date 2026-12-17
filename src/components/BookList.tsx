@@ -286,7 +286,7 @@ export const BookList = ({
                 </h3>
                 <ul className="divide-y divide-gray-200">
                   {shown.map((book, index) => (
-                    <BookItem key={`${book.title}-${index}`} book={book} />
+                    <BookItem key={`${book.title}-${index}`} book={book} hideLibraryName />
                   ))}
                 </ul>
                 {rest > 0 && (
