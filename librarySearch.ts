@@ -205,3 +205,37 @@ export const libraryListByModule = (): string =>
       return `${mod.moduleName}${note}: ${mod.getLibraryNames().join(", ")}`;
     })
     .join("\n");
+
+export interface ModuleFailure {
+  /** 모듈 이름. 모듈 없이 이름으로 검색한 결과면 빈 문자열 */
+  module: string;
+  /** 그 모듈에서 한 곳만 실패했을 때 그 도서관 이름. 여러 곳이면 빈 문자열 */
+  libraryName: string;
+  failedInModule: number;
+}
+
+/**
+ * 측정용: 검색 결과의 실패 수와, 접속할 수 없는 곳(UNREACHABLE)을 뺀 실패를 모듈별로 묶은 것.
+ * 웹(src/hooks/useBookSearch.ts)의 library_search_fail 과 같은 기준이다.
+ */
+export const summarizeFailures = (
+  results: LibrarySearchResult[],
+): { failedCount: number; unreachableCount: number; byModule: ModuleFailure[] } => {
+  const failed = results.filter((r) => r.error);
+  const byModule = new Map<string, string[]>();
+  failed
+    .filter((r) => r.error?.code !== UNREACHABLE_CODE)
+    .forEach((r) => {
+      const module = r.moduleName ?? "";
+      byModule.set(module, [...(byModule.get(module) ?? []), r.libraryName ?? ""]);
+    });
+  return {
+    failedCount: failed.length,
+    unreachableCount: failed.length - [...byModule.values()].flat().length,
+    byModule: [...byModule].map(([module, names]) => ({
+      module,
+      libraryName: names.length === 1 ? names[0] : "",
+      failedInModule: names.length,
+    })),
+  };
+};

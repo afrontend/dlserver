@@ -10,7 +10,13 @@ import express, { Request, Response } from "express";
 import { randomUUID } from "crypto";
 import type { Book } from "dongnelibrary";
 import { createMcpAnalytics } from "./mcpAnalytics";
-import { libraryListByModule, resultLabel, searchBooks, type LibrarySearchResult } from "./librarySearch";
+import {
+  libraryListByModule,
+  resultLabel,
+  searchBooks,
+  summarizeFailures,
+  type LibrarySearchResult,
+} from "./librarySearch";
 
 const analytics = createMcpAnalytics();
 
@@ -120,13 +126,18 @@ function setupServerHandlers(server: Server): void {
         track("search", { search_term: title, library_name: libraryName, module });
         const books = await searchBooks(title, libraryName, undefined, module);
         const found = books.flatMap((r: LibrarySearchResult) => r.booklist ?? []);
+        const failures = summarizeFailures(books);
         track("search_complete", {
           library_count: books.length,
-          failed_count: books.filter((r: LibrarySearchResult) => r.error).length,
+          failed_count: failures.failedCount,
+          unreachable_count: failures.unreachableCount,
           result_count: found.length,
           available_count: found.filter((book: Book) => book.exist).length,
           duration_ms: Date.now() - startedAt,
         });
+        failures.byModule.forEach(({ module, libraryName, failedInModule }) =>
+          track("library_search_fail", { module, library_name: libraryName, failed_in_module: failedInModule }),
+        );
 
         // Format results
         let result = `Search results for "${title}"`;
