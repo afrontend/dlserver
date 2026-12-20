@@ -7,6 +7,7 @@ import {
   trackSearch,
   trackSearchCancel,
   trackSearchComplete,
+  trackLibrarySearchFail,
 } from "./analytics";
 
 describe("initAnalytics", () => {
@@ -76,15 +77,18 @@ describe("analytics", () => {
     trackSearchComplete({
       libraryCount: 3,
       failedCount: 1,
+      unreachableCount: 0,
       resultCount: 4,
       availableCount: 2,
       durationMs: 1500,
     });
     trackSearchCancel({ libraryCount: 1342, completedCount: 120, durationMs: 30000 });
+    trackLibrarySearchFail({ module: "노원구도서관", libraryName: "", failedInModule: 3 });
 
     expect(gtag).toHaveBeenCalledWith("event", "search_complete", {
       library_count: 3,
       failed_count: 1,
+      unreachable_count: 0,
       result_count: 4,
       available_count: 2,
       duration_ms: 1500,
@@ -93,6 +97,11 @@ describe("analytics", () => {
       library_count: 1342,
       completed_count: 120,
       duration_ms: 30000,
+    });
+    expect(gtag).toHaveBeenCalledWith("event", "library_search_fail", {
+      module: "노원구도서관",
+      library_name: "",
+      failed_in_module: 3,
     });
   });
 
