@@ -14,9 +14,10 @@ vi.mock("../api/library", () => ({
 vi.mock("../analytics", () => ({
   trackSearchComplete: vi.fn(),
   trackSearchCancel: vi.fn(),
+  trackLibrarySearchFail: vi.fn(),
 }));
 
-import { trackSearchCancel, trackSearchComplete } from "../analytics";
+import { trackLibrarySearchFail, trackSearchCancel, trackSearchComplete } from "../analytics";
 
 const mockLibraries: Library[] = [
   { id: 0, name: "여주시립도서관" },
@@ -442,6 +443,7 @@ describe("useBookSearch", () => {
         expect.objectContaining({
           libraryCount: 3,
           failedCount: 1,
+          unreachableCount: 0,
           resultCount: 4,
           availableCount: 2,
         }),
@@ -464,6 +466,48 @@ describe("useBookSearch", () => {
       expect(trackSearchComplete).toHaveBeenCalledWith(
         expect.objectContaining({ libraryCount: 1, failedCount: 1, resultCount: 0 }),
       );
+    });
+
+    it("실패를 모듈별로 묶어 보내고, 접속할 수 없는 곳은 개수만 센다", async () => {
+      const libraries: Library[] = [
+        { id: 0, name: "가", module: "A" },
+        { id: 1, name: "나", module: "A" },
+        { id: 2, name: "다 (B)", libraryName: "다", module: "B" },
+        { id: 3, name: "라", module: "C" },
+        { id: 4, name: "마", module: "D" },
+      ];
+      vi.mocked(LibraryAPI.getLibrary).mockImplementation(({ module }) => {
+        if (module === "C") return Promise.resolve([{ booklist: [] }]);
+        if (module === "D") {
+          return Promise.resolve([{ error: { code: "UNREACHABLE", msg: "접속 불가" } }] as LibrarySearchResult[]);
+        }
+        return Promise.reject(new Error("시간 초과"));
+      });
+
+      const { result } = renderHook(() => useBookSearch());
+
+      act(() => {
+        result.current.performSearch("해리포터", DEFAULT_LIBRARY, libraries);
+      });
+
+      await vi.waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(trackSearchComplete).toHaveBeenCalledWith(
+        expect.objectContaining({ libraryCount: 5, failedCount: 4, unreachableCount: 1 }),
+      );
+      expect(trackLibrarySearchFail).toHaveBeenCalledTimes(2);
+      expect(trackLibrarySearchFail).toHaveBeenCalledWith({
+        module: "A",
+        libraryName: "",
+        failedInModule: 2,
+      });
+      expect(trackLibrarySearchFail).toHaveBeenCalledWith({
+        module: "B",
+        libraryName: "다",
+        failedInModule: 1,
+      });
     });
 
     it("취소하면 search_cancel 만 보내고 완료는 보내지 않는다", async () => {

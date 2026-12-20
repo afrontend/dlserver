@@ -120,7 +120,10 @@ export const trackSearch = (
 
 export interface SearchCompleteParams {
   libraryCount: number;
+  /** 검색하지 못한 도서관 수. 서버에서 접속할 수 없는(unreachable) 곳도 포함한다 */
   failedCount: number;
+  /** failedCount 가운데 서버에서 접속할 수 없는 곳(막아 둔 모듈·자동 차단) */
+  unreachableCount: number;
   resultCount: number;
   availableCount: number;
   durationMs: number;
@@ -134,9 +137,34 @@ export const trackSearchComplete = (params: SearchCompleteParams) => {
   window.gtag("event", "search_complete", {
     library_count: params.libraryCount,
     failed_count: params.failedCount,
+    unreachable_count: params.unreachableCount,
     result_count: params.resultCount,
     available_count: params.availableCount,
     duration_ms: params.durationMs,
+  });
+};
+
+export interface LibrarySearchFailParams {
+  /** 모듈 이름. 모듈 없이 이름으로 검색한 도서관은 빈 문자열 */
+  module: string;
+  /** 그 모듈에서 한 곳만 실패했을 때 그 도서관 이름. 여러 곳이면 빈 문자열 */
+  libraryName: string;
+  failedInModule: number;
+}
+
+/**
+ * 검색 한 번에서 실패한 모듈마다 한 번 보낸다 (도서관마다 보내지 않는다).
+ * 서버에서 접속할 수 없는 곳은 이미 아는 곳이라 보내지 않는다.
+ */
+export const trackLibrarySearchFail = (params: LibrarySearchFailParams) => {
+  if (!canTrack() || !window.gtag) {
+    return;
+  }
+
+  window.gtag("event", "library_search_fail", {
+    module: params.module,
+    library_name: params.libraryName,
+    failed_in_module: params.failedInModule,
   });
 };
 

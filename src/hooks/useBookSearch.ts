@@ -3,7 +3,7 @@ import { LibraryAPI } from "../api/library";
 import { sortByTitle } from "../utils/sorting";
 import type { Book, Library, LibrarySearchState, SearchProgress } from "../types";
 import { DEFAULT_LIBRARY } from "../constants";
-import { trackSearchCancel, trackSearchComplete } from "../analytics";
+import { trackLibrarySearchFail, trackSearchCancel, trackSearchComplete } from "../analytics";
 
 const MAX_CONCURRENT_SEARCHES = 3;
 /** 서버에서 접속할 수 없는 도서관의 오류 코드 (librarySearch.ts 의 UNREACHABLE_CODE) */
@@ -15,6 +15,30 @@ interface SearchRun {
   libraryCount: number;
   completedCount: number;
 }
+
+// 측정용: 검색하지 못한 도서관
+interface SearchFailure {
+  library: Library;
+  unreachable: boolean;
+}
+
+/** 접속할 수 없는 곳을 뺀 실패를 모듈별로 묶어 모듈마다 이벤트 하나를 보낸다 */
+const trackFailuresByModule = (failures: SearchFailure[]) => {
+  const byModule = new Map<string, Library[]>();
+  failures
+    .filter((f) => !f.unreachable)
+    .forEach(({ library }) => {
+      const module = library.module ?? "";
+      byModule.set(module, [...(byModule.get(module) ?? []), library]);
+    });
+  byModule.forEach((libraries, module) => {
+    trackLibrarySearchFail({
+      module,
+      libraryName: libraries.length === 1 ? (libraries[0].libraryName ?? libraries[0].name) : "",
+      failedInModule: libraries.length,
+    });
+  });
+};
 
 const countAvailable = (books: Book[]): number =>
   books.filter((book) => book.exist).length;
@@ -173,16 +197,18 @@ export const useBookSearch = () => {
         completedCount: 0,
       };
       searchRunRef.current = run;
-      const finishRun = (failedCount: number, books: Book[]) => {
+      const finishRun = (failures: SearchFailure[], books: Book[]) => {
         if (searchRunRef.current !== run) return;
         searchRunRef.current = null;
         trackSearchComplete({
           libraryCount: run.libraryCount,
-          failedCount,
+          failedCount: failures.length,
+          unreachableCount: failures.filter((f) => f.unreachable).length,
           resultCount: books.length,
           availableCount: countAvailable(books),
           durationMs: Date.now() - run.startedAt,
         });
+        trackFailuresByModule(failures);
       };
 
       if (libName === DEFAULT_LIBRARY) {
@@ -199,7 +225,7 @@ export const useBookSearch = () => {
         setLibrarySearchStates(initialStates);
 
         let completedCount = 0;
-        let failedCount = 0;
+        const failures: SearchFailure[] = [];
         const foundBooks: Book[] = [];
         const totalCount = libraries.length;
         const queue = [...libraries];
@@ -239,7 +265,7 @@ export const useBookSearch = () => {
               })
               .catch((error) => {
                 if (signal.aborted) return;
-                failedCount++;
+                failures.push({ library, unreachable: !!error?.unreachable });
 
                 setLibrarySearchStates((prev) => {
                   const next = new Map(prev);
@@ -257,7 +283,7 @@ export const useBookSearch = () => {
                 completedCount++;
                 run.completedCount = completedCount;
                 if (completedCount === totalCount) {
-                  finishRun(failedCount, foundBooks);
+                  finishRun(failures, foundBooks);
                   setIsLoading(false);
                 } else {
                   processNext();
@@ -277,14 +303,14 @@ export const useBookSearch = () => {
           .then((bookList) => {
             if (signal.aborted) return;
             run.completedCount = 1;
-            finishRun(0, bookList);
+            finishRun([], bookList);
             setBooks(sortByTitle(bookList));
             setIsLoading(false);
           })
           .catch((error) => {
             if (error.name !== "AbortError" && !signal.aborted) {
               run.completedCount = 1;
-              finishRun(1, []);
+              finishRun([{ library, unreachable: !!error.unreachable }], []);
               setFailedLibrary({ name: libName, unreachable: !!error.unreachable });
               setIsLoading(false);
             }
